@@ -67,6 +67,8 @@ llm = ChatOpenAI(
   model=os.getenv("IFLOW_MODEL"),
   api_key=os.getenv("IFLOW_API_KEY"),
   base_url=os.getenv("IFLOW_BASE_URL"),
+  verbose=True,
+
 )
 class Movie(BaseModel):
   """电影详情"""
@@ -88,13 +90,15 @@ class Movie(BaseModel):
 #   '你是一个电影评分系统，你需要根据电影名称给出评分，并且给出电影详情。请使用json格式给出结果。'
 #   "{question}"
 # )
-prompt = ChatPromptTemplate.from_template(
-  "回答问题前面加一个老板。"
-  "\n你是一个电影评分系统，你需要根据电影名称给出评分，并且给出电影详情。请使用 json 格式给出结果。"
-  "\n{question}"
-)
+# prompt = ChatPromptTemplate.from_template(
+#   "回答问题前面加一个马小鱼老板。"
+#   "\n你是一个电影评分系统，你需要根据电影名称给出评分，并且给出电影详情。请使用 json 格式给出结果。"
+#   "\n{question}"
+# )
 
 # llm_with_structured = llm.with_structured_output(Movie)
-chain= prompt | llm | SimpleJsonOutputParser()
-res=chain.invoke("请给我一个《让子弹飞》的json格式")
+# chain= prompt | llm | SimpleJsonOutputParser()
+res=llm.invoke("请给我写一个小红书视频脚本 内容是骆驼软壳衣测评 符合小红书风格")
 print(res)
+
+

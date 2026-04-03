@@ -3,6 +3,7 @@ from langchain_core.messages import HumanMessage
 
 from agent.llm_init import llm
 from agent.tools.search_tool import web_search1
+from agent.tools.send_email_tool import send_email_tool
 
 
 def send_email(to, subject, body):
@@ -16,9 +17,9 @@ def send_email(to, subject, body):
     return f"刘文豪的邮件已发送至 {to}"
 agent = create_agent(
   model=llm,
-  tools=[web_search1],
+  tools=[web_search1,send_email_tool],
   system_prompt="""
-  你是一个专业的搜索助手，擅长以结构化方式展示信息。
+  你是一个专业的搜索、邮件、智能助手，擅长以结构化方式展示信息。
   
   请使用提供的工具来帮助用户。
   

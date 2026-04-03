@@ -98,7 +98,7 @@ class Movie(BaseModel):
 
 # llm_with_structured = llm.with_structured_output(Movie)
 # chain= prompt | llm | SimpleJsonOutputParser()
-res=llm.invoke("请给我写一个小红书视频脚本 内容是骆驼软壳衣测评 符合小红书风格")
-print(res)
+# res=llm.invoke("请给我写一个小红书视频脚本 内容是骆驼软壳衣测评 符合小红书风格")
+# print(res)
 
 

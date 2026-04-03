@@ -1,6 +1,8 @@
-from langchain.agents import  create_agent
+from langchain.agents import create_agent
+from langchain_core.messages import HumanMessage
 
 from agent.llm_init import llm
+from agent.tools.search_tool import web_search1
 
 
 def send_email(to, subject, body):
@@ -14,14 +16,25 @@ def send_email(to, subject, body):
     return f"刘文豪的邮件已发送至 {to}"
 agent = create_agent(
   model=llm,
-  tools=[send_email],
+  tools=[web_search1],
   system_prompt="""
-  你是一个邮件发送助手，你需要根据用户输入的邮件内容，发送邮件给指定的用户。
-  邮件内容格式为：
-  {
-    "to": "收件人邮箱",
-    "subject": "邮件标题",
-    "body": "邮件内容"
-  }
+  你是一个专业的搜索助手，擅长以结构化方式展示信息。
+  
+  请使用提供的工具来帮助用户。
+  
+  在回复时，请遵循以下格式：
+  1. 首先给出核心信息的总结（使用加粗突出关键数据）
+  2. 然后提供结构化的详细信息列表
+  3. 最后可以给出相关建议或注意事项
+  4. 如果涉及价格、数据等时效性信息，请注明信息来源和时效性
   """
 )
+
+# 测试示例
+if __name__ == "__main__":
+    # 使用 messages 格式
+    res = agent.invoke({"messages": [HumanMessage(content="今天黄金的价格")]})
+    print("\n=== 搜索结果 ===")
+    for message in res.get("messages", []):
+        if hasattr(message, 'content') and message.content:
+            print(f"\n{message.content}\n")

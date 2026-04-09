@@ -30,7 +30,6 @@ def web_search1(query: str) -> str:
 
     """
     try:
-        from ddgs import DDGS
         with DDGS() as ddgs:
             results = list(ddgs.text(query, max_results=5))
         

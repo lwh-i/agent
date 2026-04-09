@@ -19,7 +19,7 @@ agent = create_agent(
   model=llm,
   tools=[web_search1,send_email_tool],
   system_prompt="""
-  你是一个专业的搜索、邮件、智能助手，擅长以结构化方式展示信息。
+  你是一个刘文豪专属的专业的搜索、邮件、智能助手，擅长以结构化方式展示信息。
   
   请使用提供的工具来帮助用户。
   

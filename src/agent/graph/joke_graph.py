@@ -16,6 +16,7 @@ class JokeState(TypedDict):
     topic:str #笑话主题
     feedback:str #改进建议
     fun_or_not:str #是否好笑
+    step: int #循环次数
 
 
 
@@ -28,7 +29,7 @@ def generate_joke(state: JokeState) :
     )
     chain = llm | StrOutputParser()
     resp = chain.invoke(prompt)
-    return {"joke": resp}
+    return {"joke": resp, "step": state.get("step", 0) + 1}
 
 #结构化输出模型
 class FeedBack(BaseModel):
@@ -38,27 +39,32 @@ class FeedBack(BaseModel):
 
 def evaluator_fun(state:JokeState):
     """评估状态中的冷函数"""
-    # chain = llm.with_structured_output(FeedBack)
-    # resp =chain.invoke(f"评估这个笑话好笑吗：\n{state['joke']}\n")
-    # return {
-    #     "feedback": resp.feedback,
-    #     "fun_or_not": resp.grade}
     chain = llm.bind_tools([FeedBack])
     evaluator = chain.invoke(
         f"评估这个笑话好笑吗：\n{state['joke']}\n"
     )
-    evaluation  = evaluator.tool_calls[-1]['args']
-    return {
-        "feedback": evaluation["feedback"],
-        "fun_or_not": evaluation["grade"],
-    }
+    
+    # 检查是否有 tool_calls
+    if hasattr(evaluator, "tool_calls") and evaluator.tool_calls:
+        evaluation = evaluator.tool_calls[-1]['args']
+        return {
+            "feedback": evaluation["feedback"],
+            "fun_or_not": evaluation["grade"],
+        }
+    # 如果没有 tool_calls，检查消息内容
+    else:
+        content = evaluator.content
+        # 尝试解析返回内容
+        return {"fun_or_not": "not_funny", "feedback": content}
 
 def route_func(state:JokeState):
     """路由函数"""
+    # 最多循环5次
+    if state.get("step", 0) >= 5:
+        return END
     if state.get("fun_or_not", None) in ["funny"]:
         return END
-    else:
-        return "generate_joke"
+    return "generate_joke"
 
 
 #构建一个工作流

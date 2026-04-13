@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field
 
 from build.lib.langgraph.templates.agent.llm_init import llm
 
-
 #用于存储对话状态
 class JokeState(TypedDict):
     joke: str #笑话内容
@@ -22,6 +21,7 @@ class JokeState(TypedDict):
 
 def generate_joke(state: JokeState) :
     # """生成笑话"""
+    current_step = state.get("step", 0)
     prompt = (
         f"根据反馈改进笑话：{state['feedback']}\n主题：{state['topic']}"
         if state.get("feedback", None)
@@ -29,7 +29,8 @@ def generate_joke(state: JokeState) :
     )
     chain = llm | StrOutputParser()
     resp = chain.invoke(prompt)
-    return {"joke": resp, "step": state.get("step", 0) + 1}
+    print(f"[Step {current_step}] Generated joke: {resp[:50]}...")
+    return {"joke": resp, "step": current_step + 1}
 
 #结构化输出模型
 class FeedBack(BaseModel):
@@ -43,7 +44,7 @@ def evaluator_fun(state:JokeState):
     evaluator = chain.invoke(
         f"评估这个笑话好笑吗：\n{state['joke']}\n"
     )
-    
+
     # 检查是否有 tool_calls
     if hasattr(evaluator, "tool_calls") and evaluator.tool_calls:
         evaluation = evaluator.tool_calls[-1]['args']
@@ -59,12 +60,22 @@ def evaluator_fun(state:JokeState):
 
 def route_func(state:JokeState):
     """路由函数"""
-    # 最多循环5次
-    if state.get("step", 0) >= 5:
+    step = state.get("step", 0)
+    fun_or_not = state.get("fun_or_not")
+    
+    print(f"[Route] step={step}, fun_or_not={fun_or_not}")
+    
+    # 最多循环2次
+    if step >= 2:
+        print(f"[Route] Step {step} >= 2, returning END")
         return END
-    if state.get("fun_or_not", None) in ["funny"]:
+    if fun_or_not == "funny":
+        print(f"[Route] fun_or_not={fun_or_not}, returning END")
         return END
+    
+    print(f"[Route] Returning generate_joke")
     return "generate_joke"
+
 
 
 #构建一个工作流
@@ -73,5 +84,12 @@ builder.add_node('generate_joke', generate_joke)
 builder.add_node('evaluator', evaluator_fun)
 builder.add_edge(START, 'generate_joke')
 builder.add_edge('generate_joke', 'evaluator')
-builder.add_conditional_edges('evaluator', route_func)
+builder.add_conditional_edges(
+    source="evaluator",
+    path=route_func,
+    path_map={
+        "generate_joke": "generate_joke",
+        END: END
+    }
+)
 graph_joke = builder.compile()

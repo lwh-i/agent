@@ -68,27 +68,40 @@ def route_func(state:JokeState):
     # 最多循环2次
     if step >= 2:
         print(f"[Route] Step {step} >= 2, returning END")
-        return END
+        return "judge_end"
     if fun_or_not == "funny":
         print(f"[Route] fun_or_not={fun_or_not}, returning END")
-        return END
+        return "judge_end"
     
     print(f"[Route] Returning generate_joke")
     return "generate_joke"
 
 
 
+def init_state(state: JokeState) -> JokeState:
+    """初始化状态"""
+    return {"step": 0}
+
+def judge_end(state: JokeState) :
+    print(f"judge_end: {state['step']}")
+
+
 #构建一个工作流
 builder = StateGraph(JokeState)
+builder.add_node('init', init_state)
 builder.add_node('generate_joke', generate_joke)
+builder.add_node('judge_end', judge_end)
 builder.add_node('evaluator', evaluator_fun)
-builder.add_edge(START, 'generate_joke')
+builder.add_edge(START, 'init')
+builder.add_edge('init', 'generate_joke')
 builder.add_edge('generate_joke', 'evaluator')
+builder.add_edge('judge_end', END)
 builder.add_conditional_edges(
     source="evaluator",
     path=route_func,
     path_map={
         "generate_joke": "generate_joke",
+        "judge_end": "judge_end",
         END: END
     }
 )

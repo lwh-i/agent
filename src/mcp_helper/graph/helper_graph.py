@@ -1,0 +1,145 @@
+# 智能小助手
+import asyncio
+import json
+from pyexpat.errors import messages
+from typing import Dict, Any, List
+
+from langchain_core.messages import ToolMessage, AIMessage, ToolCall
+from langchain_mcp_adapters.client import MultiServerMCPClient
+from langgraph.constants import START, END
+from langgraph.graph import MessagesState, StateGraph
+
+from mcp_helper.llm_provider import llm_iflow
+
+# 12306查票 mcp配置
+my12306_mcp_server_config = {
+    "url": "https://mcp.api-inference.modelscope.net/65240771040e47/sse",
+    "transport": "sse",
+}
+# 图表生成 mcp配置
+chart_mcp_server_config = {
+    "url": "https://mcp.api-inference.modelscope.net/67937c96f9ea41/sse",
+    "transport": "sse",
+}
+# mcp客户端
+mcp_client = MultiServerMCPClient({
+    "my12306_mcp": my12306_mcp_server_config,
+    "chart_mcp": chart_mcp_server_config
+})
+
+
+# 基本节点
+class BasicToolsNode:
+    """异步工具节点，用于执行aimessages并发
+    Args:
+        tools:工具函数列表
+    """
+
+    def __init__(self, tools: list):
+        """初始化工具节点
+        Args:
+            tools:工具函数列表
+        """
+        self.tools_by_name = {tool.name: tool for tool in tools}
+
+    async def __call__(self, state: Dict[str, Any]) -> Dict[str, List[ToolMessage]]:
+        """调用节点，返回工具函数列表
+        Args:
+            state:状态信息
+        Returns:
+            工具函数列表
+        """
+        # 1、输入验证
+        if not (messages := state.get("messages")):
+            raise ValueError("messages 不存在")
+        message: AIMessage = messages[-1]
+
+        # 2.并发执行 工具调用
+        outputs = await self._execute_tool_calls(message.tool_calls)
+        return {"messages": outputs}
+
+    async def _execute_tool_calls(self, tool_calls: List[Dict]) -> List[ToolMessage]:
+        """并发执行工具调用
+        Args:
+            tool_calls:工具调用列表
+        Returns:
+            工具调用结果列表
+        """
+
+        # try:
+        #     tool = self.tools_by_name.get(tool_calls["name"])
+        #     if tool:
+        #         task = tool(tool_calls)
+        # except Exception as e:
+        #     print(e)
+        # return outputs
+
+        # 调单个工具的函数
+        async def _invoke_tool(tool_call: Dict) -> ToolMessage:
+            try:
+                tool = self.tools_by_name.get(tool_call["name"])
+                if not tool:
+                    raise ValueError("工具函数不存在")
+                if hasattr(tool, 'ainvoke'):
+                    tool_result = await tool.ainvoke(tool_call["args"])
+                else:
+                    # 使用线程池异步调用
+                    loop = asyncio.get_running_loop()
+                    tool_result = await loop.run_in_executor(
+                        None,
+                        tool.invoke,
+                        tool_call["args"]
+                    )
+
+                return ToolMessage(
+                    content=json.dumps(tool_result, ensure_ascii=False),
+                    name=tool_call["name"],
+                    tool_call_id=tool_call["id"], )
+            except Exception as e:
+                raise ValueError("工具函数调用失败") from e
+
+        # 并发执行工具调用
+        try:
+            return await asyncio.gather(*[_invoke_tool(tool_call) for tool_call in tool_calls])
+        except Exception as e:
+            raise ValueError("工具函数调用失败") from e
+
+
+class State(MessagesState):
+    pass
+
+
+# 路由函数
+def routh_func(state: State):
+    if isinstance(state, list):
+        aimessages = state[-1]
+    elif messages := state.get("messages"):
+        aimessages = messages[-1]
+    else:
+        raise ValueError("消息格式错误")
+    if hasattr(aimessages, "tool_calls") and len(aimessages.tool_calls) > 0:
+        return "tools"
+    return END
+
+
+async def create_graph():
+    tools = await mcp_client.get_tools()
+    builder = StateGraph(State)
+    llm_with_tools = llm_iflow.bind_tools(tools)
+
+    def chatbot(state: State):
+        return {"messages:"[llm_with_tools.invoke(state["messages"])]}
+
+    builder.add_node("chatbot", chatbot)
+    tools_note = BasicToolsNode(tools)
+    builder.add_node("tools", tools_note)
+    builder.add_conditional_edges("chatbot",
+                                  routh_func,
+                                   {"tools": "tools",
+                                    END: END},
+                                  )
+    builder.add_edge(START,"chatbot")
+    builder.add_edge("tools","chatbot")
+    graph = builder.compile()
+    return graph
+helper_graph = asyncio.run(create_graph())

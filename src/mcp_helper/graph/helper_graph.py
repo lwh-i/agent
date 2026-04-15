@@ -142,10 +142,20 @@ async def helper_graph():
 
     async def chatbot(state: State):
         messages = state["messages"]
-        # 如果没有 system message,添加一个
-        if not any(isinstance(m, SystemMessage) for m in messages):
-            messages = [SystemMessage(content=system_prompt)] + list(messages)
-        return {"messages": [await llm_with_tools.ainvoke(messages)]}
+        
+        # 检查是否已经有 system message
+        has_system = any(isinstance(m, SystemMessage) for m in messages)
+        
+        if not has_system:
+            # 第一次调用,添加 system prompt
+            messages_with_system = [SystemMessage(content=system_prompt)] + list(messages)
+        else:
+            # 已经有 system message,直接使用
+            messages_with_system = messages
+        
+        # 调用 LLM
+        response = await llm_with_tools.ainvoke(messages_with_system)
+        return {"messages": [response]}
 
     builder.add_node("chatbot", chatbot)
     tools_note = BasicToolsNode(tools)

@@ -1,7 +1,7 @@
 {
   "dependencies": ["."],
   "graphs": {
-    "email_agent": "./src/mcp_helper/graph/helper_graph.py:helper_graph"
+    "helper_agent": "./src/mcp_helper/graph/helper_graph.py:helper_graph"
   },
   "env": ".env"
 }

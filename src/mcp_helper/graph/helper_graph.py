@@ -1,7 +1,6 @@
 # 智能小助手
 import asyncio
 import json
-from pyexpat.errors import messages
 from typing import Dict, Any, List
 
 from langchain_core.messages import ToolMessage, AIMessage, ToolCall
@@ -16,15 +15,15 @@ my12306_mcp_server_config = {
     "url": "https://mcp.api-inference.modelscope.net/65240771040e47/sse",
     "transport": "sse",
 }
-# 图表生成 mcp配置
-chart_mcp_server_config = {
-    "url": "https://mcp.api-inference.modelscope.net/67937c96f9ea41/sse",
-    "transport": "sse",
-}
+# 图表生成 mcp配置 (暂时禁用,URL已失效)
+# chart_mcp_server_config = {
+#     "url": "https://mcp.api-inference.modelscope.net/67937c96f9ea41/sse",
+#     "transport": "sse",
+# }
 # mcp客户端
 mcp_client = MultiServerMCPClient({
     "my12306_mcp": my12306_mcp_server_config,
-    "chart_mcp": chart_mcp_server_config
+    # "chart_mcp": chart_mcp_server_config  # 暂时禁用
 })
 
 
@@ -122,13 +121,13 @@ def routh_func(state: State):
     return END
 
 
-async def create_graph():
+async def helper_graph():
     tools = await mcp_client.get_tools()
     builder = StateGraph(State)
     llm_with_tools = llm_iflow.bind_tools(tools)
 
     def chatbot(state: State):
-        return {"messages:"[llm_with_tools.invoke(state["messages"])]}
+        return {"messages": [llm_with_tools.invoke(state["messages"])]}
 
     builder.add_node("chatbot", chatbot)
     tools_note = BasicToolsNode(tools)
@@ -142,4 +141,3 @@ async def create_graph():
     builder.add_edge("tools","chatbot")
     graph = builder.compile()
     return graph
-helper_graph = asyncio.run(create_graph())

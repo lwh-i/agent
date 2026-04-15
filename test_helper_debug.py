@@ -12,11 +12,11 @@ async def test_helper_graph():
     print("=" * 50)
     tools = await mcp_client.get_tools()
     print(f"加载了 {len(tools)} 个工具:")
-    for tool in tools:
-        print(f"\n工具名称: {tool.name}")
-        print(f"工具描述: {tool.description[:200] if tool.description else 'N/A'}")
-        if hasattr(tool, 'args'):
-            print(f"参数 schema: {tool.args}")
+    # for tool in tools:
+    #     print(f"\n工具名称: {tool.name}")
+    #     print(f"工具描述: {tool.description[:200] if tool.description else 'N/A'}")
+    #     if hasattr(tool, 'args'):
+    #         print(f"参数 schema: {tool.args}")
     
     # 获取编译好的 graph
     print("\n" + "=" * 50)
@@ -30,9 +30,6 @@ async def test_helper_graph():
         print(f"  - {node_name}")
     
     # 测试查询车票
-    print("\n" + "=" * 50)
-    print("测试查询北京到上海的车票")
-    print("=" * 50)
     
     # 先测试 LLM 是否会调用工具
     from mcp_helper.llm_provider import llm_iflow
@@ -54,7 +51,7 @@ async def test_helper_graph():
     print("=" * 50)
     
     result = await graph.ainvoke({
-        "messages": [HumanMessage(content="帮我查一下2026-04-20北京到上海的火车票")]
+        "messages": [HumanMessage(content="查询今天成都到北京的火车票")]
     })
     
     print("\n最终结果:")

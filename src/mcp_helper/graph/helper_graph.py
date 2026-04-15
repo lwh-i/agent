@@ -78,7 +78,10 @@ class BasicToolsNode:
             try:
                 tool = self.tools_by_name.get(tool_call["name"])
                 if not tool:
-                    raise ValueError("工具函数不存在")
+                    raise ValueError(f"工具函数不存在: {tool_call['name']}")
+                
+                print(f"[DEBUG] 调用工具: {tool_call['name']}, 参数: {tool_call['args']}")
+                
                 if hasattr(tool, 'ainvoke'):
                     tool_result = await tool.ainvoke(tool_call["args"])
                 else:
@@ -90,18 +93,41 @@ class BasicToolsNode:
                         tool_call["args"]
                     )
 
+                print(f"[DEBUG] 工具 {tool_call['name']} 返回成功")
                 return ToolMessage(
                     content=json.dumps(tool_result, ensure_ascii=False),
                     name=tool_call["name"],
                     tool_call_id=tool_call["id"], )
             except Exception as e:
-                raise ValueError("工具函数调用失败") from e
+                print(f"[ERROR] 工具 {tool_call.get('name', 'unknown')} 调用失败: {type(e).__name__}: {str(e)}")
+                import traceback
+                traceback.print_exc()
+                raise ValueError(f"工具函数调用失败: {tool_call.get('name', 'unknown')} - {str(e)}") from e
 
         # 并发执行工具调用
-        try:
-            return await asyncio.gather(*[_invoke_tool(tool_call) for tool_call in tool_calls])
-        except Exception as e:
-            raise ValueError("工具函数调用失败") from e
+        # 使用 return_exceptions=True 避免单个工具失败导致整个 gather 失败
+        results = await asyncio.gather(
+            *[_invoke_tool(tool_call) for tool_call in tool_calls],
+            return_exceptions=True
+        )
+        
+        # 将异常转换为 ToolMessage
+        final_results = []
+        for i, result in enumerate(results):
+            if isinstance(result, Exception):
+                # 如果结果是异常,转换为错误消息
+                tool_call = tool_calls[i]
+                error_msg = ToolMessage(
+                    content=f"工具调用失败: {str(result)}。请检查参数或尝试其他方式。",
+                    name=tool_call.get("name", "unknown"),
+                    tool_call_id=tool_call.get("id", "")
+                )
+                final_results.append(error_msg)
+            else:
+                # 正常结果
+                final_results.append(result)
+        
+        return final_results
 
 
 class State(MessagesState):
@@ -126,7 +152,7 @@ async def helper_graph():
     builder = StateGraph(State)
     
     # 添加系统提示,引导 LLM 使用工具
-    system_prompt = """你是一个智能助手,可以使用各种工具来帮助用户。
+    system_prompt = """你是一个马小鱼同学的智能助手,可以使用各种工具来帮助用户。
 
 当用户询问以下类型的问题时,请务必使用相应的工具:
 - 查询火车票、车票信息 -> 使用 get-tickets 或 get-interline-tickets 工具

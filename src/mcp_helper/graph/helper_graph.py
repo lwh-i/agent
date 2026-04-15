@@ -3,7 +3,7 @@ import asyncio
 import json
 from typing import Dict, Any, List
 
-from langchain_core.messages import ToolMessage, AIMessage, ToolCall
+from langchain_core.messages import ToolMessage, AIMessage, ToolCall, SystemMessage
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.constants import START, END
 from langgraph.graph import MessagesState, StateGraph
@@ -16,14 +16,14 @@ my12306_mcp_server_config = {
     "transport": "sse",
 }
 # 图表生成 mcp配置 (暂时禁用,URL已失效)
-# chart_mcp_server_config = {
-#     "url": "https://mcp.api-inference.modelscope.net/67937c96f9ea41/sse",
-#     "transport": "sse",
-# }
-# mcp客户端
+chart_mcp_server_config = {
+    "url": "https://mcp.api-inference.modelscope.net/4846832b87ce48/sse",
+    "transport": "sse",
+}
+# mcp客户端 - 暂时只使用 12306 MCP
 mcp_client = MultiServerMCPClient({
     "my12306_mcp": my12306_mcp_server_config,
-    # "chart_mcp": chart_mcp_server_config  # 暂时禁用
+    # "chart_mcp": chart_mcp_server_config  # 暂时禁用,避免工具太多导致 LLM 困惑
 })
 
 
@@ -124,10 +124,28 @@ def routh_func(state: State):
 async def helper_graph():
     tools = await mcp_client.get_tools()
     builder = StateGraph(State)
+    
+    # 添加系统提示,引导 LLM 使用工具
+    system_prompt = """你是一个智能助手,可以使用各种工具来帮助用户。
+
+当用户询问以下类型的问题时,请务必使用相应的工具:
+- 查询火车票、车票信息 -> 使用 get-tickets 或 get-interline-tickets 工具
+- 查询车站信息 -> 使用 get-station-code-by-names 或 get-stations-code-in-city 工具
+- 查询日期 -> 使用 get-current-date 工具
+- 生成图表 -> 使用 generate_*_chart 系列工具
+
+如果用户的请求缺少必要参数(如日期),请先询问用户补充信息,或者使用 get-current-date 获取当前日期后再计算。
+
+请优先使用工具来获取准确的信息,而不是凭自己的知识回答。"""
+    
     llm_with_tools = llm_iflow.bind_tools(tools)
 
-    def chatbot(state: State):
-        return {"messages": [llm_with_tools.invoke(state["messages"])]}
+    async def chatbot(state: State):
+        messages = state["messages"]
+        # 如果没有 system message,添加一个
+        if not any(isinstance(m, SystemMessage) for m in messages):
+            messages = [SystemMessage(content=system_prompt)] + list(messages)
+        return {"messages": [await llm_with_tools.ainvoke(messages)]}
 
     builder.add_node("chatbot", chatbot)
     tools_note = BasicToolsNode(tools)
